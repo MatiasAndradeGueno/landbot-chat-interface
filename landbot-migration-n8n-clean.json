@@ -1,0 +1,499 @@
+{
+  "name": "Landbot Migration - Complete Workflow (Clean Version)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "start-registration",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "webhookId": "start-registration"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "welcome_message",
+              "value": "¡Hola!, soy AM, el asistente virtual de AMTAE. 🤖👋\n\nTe voy a estar guiando para que completes tu registro.\n\nSi estas listo, apretá ¡COMENCEMOS!"
+            },
+            {
+              "name": "user_response",
+              "value": "={{$json.body.user_response || 'comencemos'}}"
+            },
+            {
+              "name": "step",
+              "value": "welcome"
+            },
+            {
+              "name": "session_id",
+              "value": "={{$json.headers['x-session-id'] || $runIndex}}"
+            }
+          ]
+        }
+      },
+      "id": "process-welcome",
+      "name": "Process Welcome Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "timezone",
+              "value": "={{$json.body.timezone || 'America/Argentina/Buenos_Aires'}}"
+            },
+            {
+              "name": "timezone_display",
+              "value": "Select your TimeZone\n\nPlease check your timeZone in https://en.wikipedia.org/wiki/List_of_tz_database_time_zones"
+            }
+          ]
+        }
+      },
+      "id": "set-timezone",
+      "name": "Set TimeZone",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "dateformat",
+              "value": "={{$json.body.dateformat || 'DD-MMMM-YYYY HH:mm:ss'}}"
+            },
+            {
+              "name": "dateformat_display",
+              "value": "Select your date format\n\nBy default will be HH:mm:ss DD-MM-YYYY\n\nOther formats:\nL // 06/09/2014\nI // 6/9/2014\nLL // June 9 2014\nl // Jun 9 2014\nLLL // June 9 2014 9:32 PM\nM // 6/9/2014 9:32 PM\nIII // Monday, June 9 2014 9:32 PM\nlll // Mon, Jun 9 2014 9:32 PM"
+            }
+          ]
+        }
+      },
+      "id": "set-dateformat",
+      "name": "Set Date Format",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get timezone and date format from previous nodes\nconst timezone = $input.first().json.timezone || 'America/Argentina/Buenos_Aires';\nconst dateFormat = $input.first().json.dateformat || 'DD-MMMM-YYYY HH:mm:ss';\n\n// Create timestamp using native JavaScript Date\nconst now = new Date();\n\n// Format date according to the selected format\nlet formattedDate;\nif (dateFormat === 'DD-MMMM-YYYY HH:mm:ss') {\n  const day = String(now.getDate()).padStart(2, '0');\n  const month = now.toLocaleString('en', { month: 'long' });\n  const year = now.getFullYear();\n  const hours = String(now.getHours()).padStart(2, '0');\n  const minutes = String(now.getMinutes()).padStart(2, '0');\n  const seconds = String(now.getSeconds()).padStart(2, '0');\n  formattedDate = `${day}-${month}-${year} ${hours}:${minutes}:${seconds}`;\n} else {\n  // Default format with timezone support\n  formattedDate = now.toLocaleString('es-AR', {\n    timeZone: timezone,\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit',\n    hour: '2-digit',\n    minute: '2-digit',\n    second: '2-digit',\n    hour12: false\n  });\n}\n\n// Get user data from webhook\nconst userData = $('Webhook Trigger').first().json.body || {};\n\nreturn [{\n  json: {\n    timestamp: formattedDate,\n    timezone: timezone,\n    format: dateFormat,\n    raw_timestamp: now.toISOString(),\n    user_response: userData.user_response || 'comencemos',\n    step: userData.step || 'timestamp_generated',\n    session_id: userData.session_id || $runIndex,\n    dni: userData.dni || null\n  }\n}];"
+      },
+      "id": "timestamp-generator",
+      "name": "TimeStamp Generator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.gueno.com.ar/v1/login",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "username",
+              "value": "YOUR_USERNAME_HERE"
+            },
+            {
+              "name": "password",
+              "value": "YOUR_PASSWORD_HERE"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "YOUR_API_KEY_HERE"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "api-login",
+      "name": "API Login",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$input.first().json.message}}",
+              "operation": "equal",
+              "value2": "correct authentication"
+            }
+          ]
+        }
+      },
+      "id": "check-success",
+      "name": "Check Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1340, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$input.first().json.message}}",
+              "operation": "contains",
+              "value2": "required"
+            }
+          ]
+        }
+      },
+      "id": "check-error-400",
+      "name": "Check Error 400",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1340, 350]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$input.first().json.message}}",
+              "operation": "contains",
+              "value2": "server error"
+            }
+          ]
+        }
+      },
+      "id": "check-error-500",
+      "name": "Check Error 500",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1340, 500]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "tokengu",
+              "value": "={{$input.first().json.token}}"
+            },
+            {
+              "name": "status",
+              "value": "success"
+            },
+            {
+              "name": "message",
+              "value": "Authentication successful"
+            },
+            {
+              "name": "timestamp",
+              "value": "={{$('TimeStamp Generator').first().json.timestamp}}"
+            }
+          ]
+        }
+      },
+      "id": "save-token",
+      "name": "Save Success Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1560, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "status",
+              "value": "error"
+            },
+            {
+              "name": "error_code",
+              "value": "400"
+            },
+            {
+              "name": "message",
+              "value": "Bad Request - Missing required parameters"
+            }
+          ]
+        }
+      },
+      "id": "error-400-response",
+      "name": "Error 400 Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1560, 350]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "status",
+              "value": "error"
+            },
+            {
+              "name": "error_code",
+              "value": "500"
+            },
+            {
+              "name": "message",
+              "value": "Server Error - Please try again later"
+            }
+          ]
+        }
+      },
+      "id": "error-500-response",
+      "name": "Error 500 Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1560, 500]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "final_response",
+              "value": "Registration process completed successfully!"
+            },
+            {
+              "name": "user_data",
+              "value": "={{JSON.stringify({\n  session_id: $('TimeStamp Generator').first().json.session_id,\n  timestamp: $('TimeStamp Generator').first().json.timestamp,\n  timezone: $('TimeStamp Generator').first().json.timezone,\n  format: $('TimeStamp Generator').first().json.format,\n  token: $json.tokengu,\n  status: $json.status\n})}}"
+            },
+            {
+              "name": "next_step",
+              "value": "complete"
+            }
+          ]
+        }
+      },
+      "id": "final-response",
+      "name": "Final Success Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1780, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"{{ $json.final_response }}\",\n  \"data\": {{ $json.user_data }},\n  \"timestamp\": \"{{ $('TimeStamp Generator').first().json.timestamp }}\",\n  \"session_id\": \"{{ $('TimeStamp Generator').first().json.session_id }}\"\n}",
+        "options": {}
+      },
+      "id": "webhook-response",
+      "name": "Webhook Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [2000, 300]
+    },
+    {
+      "parameters": {
+        "content": "TimeStamp Info\n\nThe timestamp will be stored in the variable @timestamp. Default format: 14:01:58 10-12-2019\n\nGenerated: {{$json.timestamp}}\nTimezone: {{$json.timezone}}\nFormat: {{$json.format}}"
+      },
+      "id": "timestamp-info",
+      "name": "TimeStamp Info",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [900, 500]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Process Welcome Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Welcome Data": {
+      "main": [
+        [
+          {
+            "node": "Set TimeZone",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Set Date Format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set TimeZone": {
+      "main": [
+        [
+          {
+            "node": "TimeStamp Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Date Format": {
+      "main": [
+        [
+          {
+            "node": "TimeStamp Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TimeStamp Generator": {
+      "main": [
+        [
+          {
+            "node": "API Login",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "TimeStamp Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Login": {
+      "main": [
+        [
+          {
+            "node": "Check Success",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check Error 400",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check Error 500",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Success": {
+      "main": [
+        [
+          {
+            "node": "Save Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Error 400": {
+      "main": [
+        [
+          {
+            "node": "Error 400 Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Error 500": {
+      "main": [
+        [
+          {
+            "node": "Error 500 Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Success Response": {
+      "main": [
+        [
+          {
+            "node": "Final Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Success Response": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error 400 Response": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error 500 Response": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "landbot-migration-complete"
+  },
+  "tags": [
+    {
+      "createdAt": "2025-08-06T18:00:00.000Z",
+      "updatedAt": "2025-08-06T18:00:00.000Z",
+      "id": "landbot-migration",
+      "name": "Landbot Migration"
+    }
+  ],
+  "triggerCount": 1,
+  "createdAt": "2025-08-06T18:00:00.000Z",
+  "updatedAt": "2025-08-06T18:00:00.000Z",
+  "versionId": "1.0.0"
+} 
